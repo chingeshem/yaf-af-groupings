@@ -46,6 +46,14 @@ button.textlink{background:none;border:0;color:var(--mute);font:inherit;font-siz
 table{border-collapse:collapse;width:100%;font-size:.9rem}
 th,td{padding:6px 8px;text-align:center;border-bottom:1px solid var(--line);white-space:nowrap}
 th:first-child,td:first-child{text-align:left}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 16px}
+.tabs button{padding:12px;border-radius:10px;border:2px solid var(--line);background:transparent;color:var(--ink);font-size:1rem;font-weight:700;font-family:inherit;cursor:pointer}
+.tabs button[aria-pressed="true"]{border-color:var(--acc);background:var(--acc);color:var(--acc-ink)}
+td.sc small{display:block;color:var(--mute);font-size:.7rem}
+td.tot{font-weight:800;color:var(--acc)}
+.sinp{width:100%;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;margin:0}
+.sgrid{display:grid;grid-template-columns:1.5fr 1fr 1fr .7fr;gap:8px;align-items:center;margin-bottom:8px}
+.sgrid.head{color:var(--mute);font-size:.8rem}
 .banner{background:var(--err);color:var(--acc-ink);padding:12px;border-radius:10px;margin-bottom:16px}
 </style>
 </head>
@@ -54,6 +62,8 @@ th:first-child,td:first-child{text-align:left}
   <h1>YAF-AF group allocation</h1>
   <p class="sub">Pick your fellowship group, enter your name, and get your group.</p>
   <div class="banner" id="setupBanner" hidden>Setup needed: paste your Firebase details into the firebaseConfig block near the top of the script in this file.</div>
+  <div class="tabs"><button type="button" id="tabG" aria-pressed="true">Groups</button><button type="button" id="tabS" aria-pressed="false">Scoreboard</button></div>
+  <div id="viewG">
 
   <section class="card">
     <h2>1. Fellowship Group</h2>
@@ -121,6 +131,24 @@ th:first-child,td:first-child{text-align:left}
     <div class="center"><button class="textlink" id="signOut">Sign out of organiser</button></div>
   </section>
 
+  </div>
+  <div id="viewS" hidden>
+    <section class="card">
+      <h2>Scoreboard</h2>
+      <p class="hint" style="margin-bottom:10px">Each round: cards squared, plus any bonus. Highest total wins.</p>
+      <div class="scroll"><table id="board"></table></div>
+      <div id="boardEmpty" class="muted" style="margin-top:8px"></div>
+    </section>
+    <section class="card" id="scoreEntry" hidden>
+      <h2>Score entry (organiser)</h2>
+      <select id="rnd" aria-label="Round"></select>
+      <div class="sgrid head"><span>Group</span><span>Cards</span><span>Bonus</span><span>Score</span></div>
+      <div id="sgrid"></div>
+      <button class="go" id="saveRound">Save this round</button>
+      <button class="go ghost" id="clrBtn" style="margin-top:10px">Clear this round</button>
+      <div class="msg" id="scMsg" role="status"></div>
+    </section>
+  </div>
   <div class="center" id="loginArea">
     <button class="textlink" id="orgLink">Organiser login</button>
     <div id="loginBox" hidden class="card" style="text-align:left;margin-top:8px">
@@ -410,7 +438,7 @@ $("rsBtn").addEventListener("click", async () => {
 
 /* ---------- organiser: reset ---------- */
 $("resetBtn").addEventListener("click", () => {
-  $("confirmTxt").textContent = "This permanently deletes all " + people.length + " entries. It can't be undone.";
+  $("confirmTxt").textContent = "This permanently deletes all " + people.length + " entries and all scores. It can't be undone.";
   $("confirmBox").hidden = false; $("resetBtn").hidden = true; setMsg($("resetMsg"), "");
 });
 $("no").addEventListener("click", () => { $("confirmBox").hidden = true; $("resetBtn").hidden = false; });
@@ -424,6 +452,8 @@ $("yes").addEventListener("click", async () => {
       await batch.commit();
     }
     await saveRemoved([]);
+    const ss = await getDocs(collection(db, "scores"));
+    if (ss.docs.length){ const sb = writeBatch(db); ss.docs.forEach(d => sb.delete(d.ref)); await sb.commit(); }
     setMsg($("resetMsg"), "All entries deleted.", true);
   } catch(e){ setMsg($("resetMsg"), "Reset failed. Please try again."); }
   $("yes").disabled = false; $("confirmBox").hidden = true; $("resetBtn").hidden = false;
@@ -439,6 +469,126 @@ $("loginBtn").addEventListener("click", async () => {
   } catch(e){ setMsg($("loginMsg"), "Sign-in failed. Check the email and password."); }
 });
 $("signOut").addEventListener("click", () => { if (auth) signOut(auth); });
+
+/* ---------- tabs ---------- */
+function showTab(s){
+  $("viewG").hidden = s; $("viewS").hidden = !s;
+  $("tabG").setAttribute("aria-pressed", String(!s)); $("tabS").setAttribute("aria-pressed", String(s));
+}
+$("tabG").addEventListener("click", () => showTab(false));
+$("tabS").addEventListener("click", () => showTab(true));
+
+/* ---------- scoring ---------- */
+const ROUNDS = 6;
+let scores = {}, entryDone = false, armed = false;
+const scoreOf = e => { const c = parseInt(e && e.cards, 10) || 0, b = parseInt(e && e.bonus, 10) || 0; return c * c + b; };
+
+function renderBoard(){
+  const t = $("board"); t.textContent = "";
+  const scored = Object.keys(scores).length > 0;
+  const rows = activeGroups().map(g => {
+    let total = 0; const per = [];
+    for (let r = 1; r <= ROUNDS; r++){
+      const e = scores[r] && scores[r][String(g)];
+      if (e){ const s = scoreOf(e); per.push({s:s, b:parseInt(e.bonus, 10) || 0}); total += s; } else per.push(null);
+    }
+    return {g:g, per:per, total:total};
+  });
+  rows.sort((a, b) => b.total - a.total || a.g - b.g);
+  const head = document.createElement("tr"), hs = ["Group"];
+  for (let k = 1; k <= ROUNDS; k++) hs.push("R" + k);
+  hs.push("Total");
+  hs.forEach(h => { const th = document.createElement("th"); th.textContent = h; head.appendChild(th); });
+  t.appendChild(head);
+  let rank = 0, prev = null;
+  rows.forEach((row, i) => {
+    if (row.total !== prev){ rank = i + 1; prev = row.total; }
+    const tr = document.createElement("tr");
+    const n = document.createElement("td"); n.textContent = (scored ? rank + ". " : "") + label(row.g); tr.appendChild(n);
+    row.per.forEach(p => {
+      const td = document.createElement("td"); td.className = "sc";
+      if (p){
+        td.textContent = p.s;
+        if (p.b){ const sm = document.createElement("small"); sm.textContent = (p.b > 0 ? "+" : "") + p.b + " bonus"; td.appendChild(sm); }
+      } else td.textContent = "-";
+      tr.appendChild(td);
+    });
+    const tt = document.createElement("td"); tt.className = "tot"; tt.textContent = row.total; tr.appendChild(tt);
+    t.appendChild(tr);
+  });
+  $("boardEmpty").textContent = scored ? "" : "No scores yet. Check back once the first round is scored.";
+}
+
+function renderEntry(){
+  const sel = $("rnd");
+  if (!sel.options.length){
+    for (let i = 1; i <= ROUNDS; i++){ const o = document.createElement("option"); o.value = String(i); o.textContent = "Round " + i; sel.appendChild(o); }
+  }
+  const r = parseInt(sel.value, 10) || 1, cur = scores[r] || {}, grid = $("sgrid");
+  grid.textContent = "";
+  activeGroups().forEach(g => {
+    const e = cur[String(g)];
+    const row = document.createElement("div"); row.className = "sgrid"; row.setAttribute("data-g", String(g));
+    const nm = document.createElement("span"); nm.textContent = label(g); nm.style.fontSize = ".9rem";
+    const ci = document.createElement("input"), bi = document.createElement("input");
+    [ci, bi].forEach(x => { x.type = "number"; x.inputMode = "numeric"; x.step = "1"; x.className = "sinp"; x.placeholder = "0"; });
+    ci.classList.add("ci"); bi.classList.add("bi"); ci.min = "0";
+    if (e){ ci.value = e.cards; bi.value = e.bonus; }
+    const sp = document.createElement("span"); sp.className = "g";
+    const upd = () => {
+      const a = ci.value.trim(), b = bi.value.trim(), n1 = Number(a) || 0, n2 = Number(b) || 0;
+      sp.textContent = (a === "" && b === "") ? "-" : String(n1 * n1 + n2);
+    };
+    ci.addEventListener("input", upd); bi.addEventListener("input", upd); upd();
+    row.appendChild(nm); row.appendChild(ci); row.appendChild(bi); row.appendChild(sp);
+    grid.appendChild(row);
+  });
+}
+$("rnd").addEventListener("change", () => { setMsg($("scMsg"), ""); renderEntry(); });
+
+$("saveRound").addEventListener("click", async () => {
+  const r = parseInt($("rnd").value, 10) || 1, msg = $("scMsg"), entries = {};
+  let any = false, bad = false;
+  document.querySelectorAll("#sgrid .sgrid").forEach(row => {
+    const g = row.getAttribute("data-g"), a = row.querySelector(".ci").value.trim(), b = row.querySelector(".bi").value.trim();
+    if (a === "" && b === "") return;
+    const c = a === "" ? 0 : Number(a), bo = b === "" ? 0 : Number(b);
+    if (!isFinite(c) || c < 0 || c % 1 !== 0 || !isFinite(bo) || bo % 1 !== 0){ bad = true; return; }
+    entries[g] = {cards:c, bonus:bo}; any = true;
+  });
+  if (bad){ setMsg(msg, "Cards must be whole numbers (0 or more) and bonus a whole number."); return; }
+  if (!any){ setMsg(msg, "Enter at least one group's cards first."); return; }
+  $("saveRound").disabled = true;
+  try {
+    await writeBatch(db).set(doc(db, "scores", "r" + r), {round:r, entries:entries}).commit();
+    setMsg(msg, "Round " + r + " saved.", true);
+  } catch(e){ setMsg(msg, "Save failed. Please try again."); }
+  $("saveRound").disabled = false;
+});
+
+$("clrBtn").addEventListener("click", async () => {
+  const r = parseInt($("rnd").value, 10) || 1, msg = $("scMsg"), b = $("clrBtn");
+  if (!armed){
+    armed = true; b.textContent = "Tap again to clear Round " + r;
+    setTimeout(() => { armed = false; b.textContent = "Clear this round"; }, 4000);
+    return;
+  }
+  armed = false; b.textContent = "Clear this round";
+  try {
+    await writeBatch(db).delete(doc(db, "scores", "r" + r)).commit();
+    renderEntry();
+    setMsg(msg, "Round " + r + " cleared.", true);
+  } catch(e){ setMsg(msg, "Clear failed. Please try again."); }
+});
+
+function watchScores(){
+  onSnapshot(collection(db, "scores"), snap => {
+    scores = {};
+    snap.docs.forEach(d => { const v = d.data(); if (v && v.round) scores[v.round] = v.entries || {}; });
+    renderBoard();
+    if (!entryDone){ entryDone = true; renderEntry(); }
+  }, () => { $("boardEmpty").textContent = "Couldn't load scores."; });
+}
 
 /* ---------- start ---------- */
 function init(){
@@ -458,10 +608,12 @@ function init(){
   }, () => { clearTimeout(timer); $("results").textContent = "Couldn't load names."; });
   onSnapshot(doc(db, "settings", "config"), d => {
     removed = d.exists() ? (d.data().removed || []).map(Number) : [];
-    renderGroupLists(); renderMembers(); renderStats(); renderMover();
+    renderGroupLists(); renderMembers(); renderStats(); renderMover(); renderBoard();
   }, () => {});
+  watchScores();
   onAuthStateChanged(auth, u => {
     $("orgCard").hidden = !u;
+    $("scoreEntry").hidden = !u;
     $("loginArea").hidden = !!u;
   });
   validate();
