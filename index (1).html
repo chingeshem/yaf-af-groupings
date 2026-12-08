@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>YAF-AF group allocation</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f4ef;--card:#fff;--ink:#1f2328;--mute:#6b7280;--line:#e2ded4;--acc:#3b5bdb;--acc-ink:#fff;--ok:#2b8a3e;--err:#c92a2a;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root{--bg:#15171a;--card:#1f2226;--ink:#eceae4;--mute:#9aa0a8;--line:#33373d;--acc:#748ffc;--acc-ink:#101214;--ok:#69db7c;--err:#ff8787}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:520px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:1.5rem;margin:8px 0 4px}
+p.sub{color:var(--mute);margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:16px}
+h2{font-size:1rem;margin:0 0 12px}
+h2.sp{margin-top:18px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.seg button{padding:14px;border-radius:10px;border:2px solid var(--line);background:transparent;color:var(--ink);font-size:1.05rem;font-weight:600;font-family:inherit;cursor:pointer}
+.seg button[aria-pressed="true"]{border-color:var(--acc);background:var(--acc);color:var(--acc-ink)}
+input[type=text],input[type=email],input[type=password],select{width:100%;padding:13px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;margin-bottom:10px}
+.famrow{display:flex;gap:8px;align-items:flex-start}
+.famrow input{flex:1}
+button.small{padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;cursor:pointer}
+button.addbtn{width:100%;padding:13px;margin:2px 0 6px;border-radius:10px;border:2px dashed var(--acc);background:transparent;color:var(--acc);font-size:1rem;font-weight:700;font-family:inherit;cursor:pointer}
+button.addbtn:hover,button.addbtn:active{background:var(--acc);color:var(--acc-ink)}
+.hint{color:var(--mute);font-size:.85rem;margin:0 0 14px}
+button.go{width:100%;padding:14px;border:0;border-radius:10px;background:var(--acc);color:var(--acc-ink);font-size:1rem;font-weight:600;font-family:inherit;cursor:pointer}
+button.go:disabled{opacity:.5;cursor:default}
+button.danger{background:var(--err)}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button.textlink{background:none;border:0;color:var(--mute);font:inherit;font-size:.85rem;text-decoration:underline;cursor:pointer;padding:4px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.msg{margin-top:12px;min-height:1.2em}
+.result{text-align:center;padding:10px 0}
+.result .num{font-size:4.5rem;font-weight:800;line-height:1;color:var(--acc)}
+.result .lbl{color:var(--mute);margin-top:6px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.badge{font-size:.75rem;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--mute);margin-left:8px}
+.g{font-weight:700;color:var(--acc);text-align:right}
+.muted{color:var(--mute)}
+.center{text-align:center}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.9rem}
+th,td{padding:6px 8px;text-align:center;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+.banner{background:var(--err);color:var(--acc-ink);padding:12px;border-radius:10px;margin-bottom:16px}
+</style>
+</head>
+<body>
+<main>
+  <h1>YAF-AF group allocation</h1>
+  <p class="sub">Pick your fellowship group, enter your name, and get your group.</p>
+  <div class="banner" id="setupBanner" hidden>Setup needed: paste your Firebase details into the firebaseConfig block near the top of the script in this file.</div>
+
+  <section class="card">
+    <h2>1. Fellowship Group</h2>
+    <div class="seg">
+      <button type="button" data-f="YAF" aria-pressed="false">YAF</button>
+      <button type="button" data-f="AF" aria-pressed="false">AF</button>
+    </div>
+    <h2 class="sp">2. Enter your name</h2>
+    <div id="names"></div>
+    <button type="button" class="addbtn" id="addName">+ Add a family member</button>
+    <p class="hint">Up to 4 names, same family only.</p>
+    <button class="go" id="go" disabled>Get my group</button>
+    <div class="msg" id="msg" role="status"></div>
+    <div class="result" id="result" hidden>
+      <div class="lbl" id="who"></div>
+      <div class="num" id="num"></div>
+      <div class="lbl" id="glabel"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>3. Check your group</h2>
+    <input type="text" id="q" placeholder="Search a name" autocomplete="off">
+    <div id="results" class="muted">Type a name to search.</div>
+  </section>
+
+  <section class="card">
+    <h2>4. See who's in your group</h2>
+    <select id="gsel" aria-label="Choose a group"></select>
+    <div id="members" class="muted">Choose a group to see its members.</div>
+  </section>
+
+  <section class="card" id="orgCard" hidden>
+    <h2>Organiser tools</h2>
+    <div class="scroll"><table id="stats"></table></div>
+
+    <h2 class="sp">Move someone to another group</h2>
+    <input type="text" id="mvq" placeholder="Search a name" autocomplete="off">
+    <select id="mvp" aria-label="Choose a person"></select>
+    <select id="mvg" aria-label="New group"></select>
+    <div id="mvFamRow" hidden style="margin:0 0 10px"><label><input type="checkbox" id="mvFam" checked> <span id="mvFamTxt"></span></label></div>
+    <button class="go" id="mvBtn" disabled>Move to this group</button>
+    <div class="msg" id="mvMsg" role="status"></div>
+
+    <h2 class="sp">Remove a group and split its members</h2>
+    <select id="rmg" aria-label="Group to remove"></select>
+    <button class="go" id="rmBtn" disabled>Split members evenly into other groups</button>
+    <div id="rmConfirm" hidden>
+      <p id="rmTxt"></p>
+      <div class="two"><button class="go danger" id="rmYes">Yes, remove group</button><button class="go ghost" id="rmNo">Cancel</button></div>
+    </div>
+    <div class="msg" id="rmMsg" role="status"></div>
+    <div id="restoreBox" hidden>
+      <select id="rsg" aria-label="Restore a removed group"></select>
+      <button class="go ghost" id="rsBtn" disabled>Restore this group</button>
+    </div>
+
+    <h2 class="sp">Reset</h2>
+    <button class="go danger" id="resetBtn">Reset all entries (for testing)</button>
+    <div id="confirmBox" hidden>
+      <p id="confirmTxt"></p>
+      <div class="two"><button class="go danger" id="yes">Yes, delete all</button><button class="go ghost" id="no">Cancel</button></div>
+    </div>
+    <div class="msg" id="resetMsg" role="status"></div>
+    <div class="center"><button class="textlink" id="signOut">Sign out of organiser</button></div>
+  </section>
+
+  <div class="center" id="loginArea">
+    <button class="textlink" id="orgLink">Organiser login</button>
+    <div id="loginBox" hidden class="card" style="text-align:left;margin-top:8px">
+      <input type="email" id="em" placeholder="Organiser email" autocomplete="username">
+      <input type="password" id="pw" placeholder="Password" autocomplete="current-password">
+      <button class="go" id="loginBtn">Sign in</button>
+      <div class="msg" id="loginMsg" role="status"></div>
+    </div>
+  </div>
+</main>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, collection, doc, getDoc, getDocs, onSnapshot, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+/* ===== STEP 6 IN THE GUIDE: paste your Firebase details here ===== */
+const firebaseConfig = {
+  apiKey: "AIzaSyDP8mDzd_8GXd-b1xHsHm8Q_G3tj8-1DIY",
+  authDomain: "yaf-af-combined-meeting.firebaseapp.com",
+  projectId: "yaf-af-combined-meeting",
+  appId: "1:940457664582:web:ece13ecf552e38f0c36a47"
+};
+/* ================================================================= */
+
+const GROUPS = 10, MAXN = 4;
+const NAMES = ["Dn William","Dn James","Dn Saravanan","Wei Keong","Tiong Hwee","Hon Cheong","Eugene Tan","Ci En","Enoch","Nicholas Lim"];
+const $ = id => document.getElementById(id);
+let db = null, auth = null, people = [], removed = [], loaded = false, fellowship = "";
+
+const label = g => "Group " + g + (NAMES[g-1] ? " (" + NAMES[g-1] + ")" : "");
+const norm = s => s.trim().replace(/\s+/g, " ");
+const docId = name => Array.from(norm(name).toLowerCase()).map(c => c.codePointAt(0).toString(36)).join("-");
+const pref = id => doc(db, "people", id);
+const byName = (a, b) => String(a.name).localeCompare(String(b.name));
+function setMsg(el, t, ok){ el.textContent = t || ""; el.style.color = ok ? "var(--ok)" : "var(--err)"; }
+function activeGroups(){ const a = []; for (let g=1; g<=GROUPS; g++) if (removed.indexOf(g) === -1) a.push(g); return a; }
+function getNames(){ return Array.from(document.querySelectorAll("#names input")).map(i => norm(i.value)).filter(Boolean); }
+function validate(){ $("go").disabled = !(fellowship && getNames().length && db); }
+
+/* ---------- name rows ---------- */
+function addNameRow(){
+  const count = document.querySelectorAll("#names .famrow").length;
+  if (count >= MAXN) return;
+  const row = document.createElement("div"); row.className = "famrow";
+  const inp = document.createElement("input"); inp.type = "text"; inp.maxLength = 40; inp.autocomplete = "off";
+  inp.placeholder = count === 0 ? "Full name" : "Family member " + (count+1) + " full name";
+  inp.addEventListener("input", validate);
+  row.appendChild(inp);
+  if (count > 0){
+    const rm = document.createElement("button"); rm.type = "button"; rm.className = "small"; rm.textContent = "Remove";
+    rm.addEventListener("click", () => { row.remove(); refreshAdd(); validate(); });
+    row.appendChild(rm);
+  }
+  $("names").appendChild(row);
+  refreshAdd();
+}
+function refreshAdd(){ $("addName").hidden = document.querySelectorAll("#names .famrow").length >= MAXN; }
+$("addName").addEventListener("click", addNameRow);
+addNameRow();
+
+document.querySelectorAll(".seg button").forEach(b => {
+  b.addEventListener("click", () => {
+    fellowship = b.getAttribute("data-f");
+    document.querySelectorAll(".seg button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    validate();
+  });
+});
+
+/* ---------- allocation: fewest of own fellowship, then fewest overall, random tie-break ---------- */
+function pickGroup(all, f){
+  const tot = {}, fc = {};
+  for (let i=1; i<=GROUPS; i++){ tot[i] = 0; fc[i] = 0; }
+  all.forEach(p => { if (tot[p.group] !== undefined){ tot[p.group]++; if (p.fellowship === f) fc[p.group]++; } });
+  const act = activeGroups();
+  const minF = Math.min(...act.map(g => fc[g]));
+  const c1 = act.filter(g => fc[g] === minF);
+  const minT = Math.min(...c1.map(g => tot[g]));
+  const c2 = c1.filter(g => tot[g] === minT);
+  return c2[Math.floor(Math.random() * c2.length)];
+}
+
+$("go").addEventListener("click", async () => {
+  const names = getNames(), msg = $("msg");
+  if (!db || !fellowship || !names.length) return;
+  $("go").disabled = true; setMsg(msg, ""); $("result").hidden = true;
+  try {
+    if (names.some(n => n.length < 2)){ setMsg(msg, "Please enter full names."); return; }
+    const ids = names.map(docId);
+    if (new Set(ids).size !== ids.length){ setMsg(msg, "The same name is entered twice."); return; }
+    const dupes = [];
+    for (let i=0; i<ids.length; i++){ if ((await getDoc(pref(ids[i]))).exists()) dupes.push(names[i]); }
+    if (dupes.length){
+      setMsg(msg, dupes.join(", ") + (dupes.length > 1 ? " are" : " is") + " already registered. Use 'Check your group' below to find the group.");
+      return;
+    }
+    const [snap, cfg] = await Promise.all([getDocs(collection(db, "people")), getDoc(doc(db, "settings", "config"))]);
+    removed = cfg.exists() ? (cfg.data().removed || []).map(Number) : [];
+    const g = pickGroup(snap.docs.map(d => d.data()), fellowship);
+    const fam = names.length > 1 ? ids[0] : "";
+    const batch = writeBatch(db);
+    names.forEach((n, i) => batch.set(pref(ids[i]), {name:n, fellowship:fellowship, group:g, family:fam, createdAt:Date.now()}));
+    await batch.commit();
+    $("who").textContent = names.join(", ") + " (" + fellowship + ")";
+    $("num").textContent = g;
+    $("glabel").textContent = label(g);
+    $("result").hidden = false;
+    setMsg(msg, "You're in!", true);
+    $("names").textContent = ""; addNameRow();
+  } catch(e){
+    setMsg(msg, e && e.code === "permission-denied" ? "Couldn't save. A name may already be registered." : "Something went wrong. Please try again.");
+  } finally { validate(); }
+});
+
+/* ---------- 3. check by name ---------- */
+function rowFor(p){
+  const r = document.createElement("div"); r.className = "row";
+  const l = document.createElement("span"); l.textContent = p.name;
+  const b = document.createElement("span"); b.className = "badge"; b.textContent = p.fellowship;
+  l.appendChild(b); r.appendChild(l);
+  return r;
+}
+function renderSearch(){
+  const q = norm($("q").value).toLowerCase(), box = $("results");
+  box.textContent = "";
+  if (!loaded){ box.textContent = "Loading..."; return; }
+  if (!q){ box.textContent = "Type a name to search."; return; }
+  const hits = people.filter(p => String(p.name).toLowerCase().indexOf(q) !== -1).sort(byName).slice(0, 25);
+  if (!hits.length){ box.textContent = "No matches found."; return; }
+  hits.forEach(p => {
+    const r = rowFor(p);
+    const g = document.createElement("span"); g.className = "g"; g.textContent = label(p.group);
+    r.appendChild(g); box.appendChild(r);
+  });
+}
+$("q").addEventListener("input", renderSearch);
+
+/* ---------- 4. group members ---------- */
+function renderMembers(){
+  const box = $("members"), v = parseInt($("gsel").value, 10);
+  box.textContent = "";
+  if (!v){ box.textContent = "Choose a group to see its members."; return; }
+  if (!loaded){ box.textContent = "Loading..."; return; }
+  const list = people.filter(p => p.group === v).sort(byName);
+  const h = document.createElement("div"); h.className = "muted"; h.style.marginBottom = "6px";
+  h.textContent = label(v) + ": " + list.length + (list.length === 1 ? " person" : " people");
+  box.appendChild(h);
+  list.forEach(p => box.appendChild(rowFor(p)));
+}
+$("gsel").addEventListener("change", renderMembers);
+
+/* ---------- dropdown helpers ---------- */
+function fillSel(sel, first, items){
+  const prev = sel.value; sel.textContent = "";
+  const o = document.createElement("option"); o.value = ""; o.textContent = first; sel.appendChild(o);
+  items.forEach(it => { const op = document.createElement("option"); op.value = it.v; op.textContent = it.t; sel.appendChild(op); });
+  sel.value = prev; if (sel.value !== prev) sel.value = "";
+}
+function renderGroupLists(){
+  const act = activeGroups();
+  const plain = act.map(g => ({v:String(g), t:label(g)}));
+  fillSel($("gsel"), "Choose a group", plain);
+  fillSel($("mvg"), "Move to group...", plain);
+  fillSel($("rmg"), "Choose a group to remove", act.map(g => {
+    const n = people.filter(p => p.group === g).length;
+    return {v:String(g), t:label(g) + " - " + n + (n === 1 ? " person" : " people")};
+  }));
+  fillSel($("rsg"), "Choose a removed group", removed.slice().sort((a,b) => a-b).map(g => ({v:String(g), t:label(g)})));
+  $("restoreBox").hidden = !removed.length;
+  rmValidate(); rsValidate(); mvValidate();
+}
+
+/* ---------- organiser: stats ---------- */
+function renderStats(){
+  const t = $("stats"); t.textContent = "";
+  const head = document.createElement("tr");
+  ["Group","YAF","AF","Total"].forEach(h => { const th = document.createElement("th"); th.textContent = h; head.appendChild(th); });
+  t.appendChild(head);
+  activeGroups().forEach(g => {
+    const y = people.filter(p => p.group === g && p.fellowship === "YAF").length;
+    const a = people.filter(p => p.group === g && p.fellowship === "AF").length;
+    const tr = document.createElement("tr");
+    [label(g), y, a, y + a].forEach(v => { const td = document.createElement("td"); td.textContent = v; tr.appendChild(td); });
+    t.appendChild(tr);
+  });
+}
+
+/* ---------- organiser: move person / family ---------- */
+function mvValidate(){
+  $("mvBtn").disabled = !($("mvp").value && $("mvg").value);
+  const p = people.filter(x => docId(x.name) === $("mvp").value)[0];
+  const n = p && p.family ? people.filter(x => x.family === p.family).length : 0;
+  $("mvFamRow").hidden = n < 2;
+  if (n >= 2) $("mvFamTxt").textContent = "Move the whole family together (" + n + " people)";
+}
+function renderMover(){
+  const q = norm($("mvq").value).toLowerCase(), sel = $("mvp"), prev = sel.value;
+  sel.textContent = "";
+  const o = document.createElement("option"); o.value = ""; o.textContent = "Choose a person"; sel.appendChild(o);
+  people.filter(p => !q || String(p.name).toLowerCase().indexOf(q) !== -1).sort(byName).slice(0, 100).forEach(p => {
+    const op = document.createElement("option"); op.value = docId(p.name);
+    op.textContent = p.name + " (" + p.fellowship + ") - " + label(p.group); sel.appendChild(op);
+  });
+  sel.value = prev; if (sel.value !== prev) sel.value = "";
+  mvValidate();
+}
+$("mvq").addEventListener("input", renderMover);
+$("mvp").addEventListener("change", mvValidate);
+$("mvg").addEventListener("change", mvValidate);
+$("mvBtn").addEventListener("click", async () => {
+  const id = $("mvp").value, g = parseInt($("mvg").value, 10), msg = $("mvMsg");
+  if (!db || !id || !g) return;
+  $("mvBtn").disabled = true; setMsg(msg, "");
+  try {
+    const p = people.filter(x => docId(x.name) === id)[0];
+    if (!p){ setMsg(msg, "Couldn't find that person."); return; }
+    const grp = ($("mvFam").checked && p.family) ? people.filter(x => x.family === p.family) : [p];
+    const batch = writeBatch(db);
+    grp.forEach(m => batch.update(pref(docId(m.name)), {group:g}));
+    await batch.commit();
+    setMsg(msg, (grp.length > 1 ? grp.length + " family members" : p.name) + " moved to " + label(g) + ".", true);
+    $("mvg").value = "";
+  } catch(e){ setMsg(msg, "Move failed. Please try again."); }
+  mvValidate();
+});
+
+/* ---------- organiser: remove / restore a group ---------- */
+function rmValidate(){ $("rmBtn").disabled = !$("rmg").value || activeGroups().length < 2; }
+function rsValidate(){ $("rsBtn").disabled = !$("rsg").value; }
+const saveRemoved = list => writeBatch(db).set(doc(db, "settings", "config"), {removed:list}).commit();
+$("rmg").addEventListener("change", rmValidate);
+$("rsg").addEventListener("change", rsValidate);
+$("rmBtn").addEventListener("click", () => {
+  const g = parseInt($("rmg").value, 10); if (!g) return;
+  const n = people.filter(p => p.group === g).length;
+  $("rmTxt").textContent = "Remove " + label(g) + " and split its " + n + (n === 1 ? " person" : " people") + " evenly across the other " + (activeGroups().length - 1) + " groups? Families stay together.";
+  $("rmConfirm").hidden = false; $("rmBtn").hidden = true; $("rmg").disabled = true; setMsg($("rmMsg"), "");
+});
+$("rmNo").addEventListener("click", () => { $("rmConfirm").hidden = true; $("rmBtn").hidden = false; $("rmg").disabled = false; });
+$("rmYes").addEventListener("click", async () => {
+  const g = parseInt($("rmg").value, 10), msg = $("rmMsg");
+  if (!db || !g) return;
+  $("rmYes").disabled = true;
+  try {
+    const targets = activeGroups().filter(x => x !== g);
+    await saveRemoved(removed.concat([g]));
+    const all = people.slice(), tot = {}, fc = {};
+    targets.forEach(t => { tot[t] = 0; fc[t] = {YAF:0, AF:0}; });
+    all.forEach(p => { if (tot[p.group] !== undefined){ tot[p.group]++; fc[p.group][p.fellowship]++; } });
+    const units = {}, order = [];
+    all.filter(p => p.group === g).forEach(p => {
+      const k = p.family ? "f:" + p.family : "p:" + docId(p.name);
+      if (!units[k]){ units[k] = []; order.push(k); }
+      units[k].push(p);
+    });
+    for (let s = order.length - 1; s > 0; s--){ const r = Math.floor(Math.random() * (s + 1)); [order[s], order[r]] = [order[r], order[s]]; }
+    order.sort((a, b) => units[b].length - units[a].length);
+    const batch = writeBatch(db);
+    let moved = 0;
+    order.forEach(k => {
+      const u = units[k]; let best = [], bf = Infinity, bt = Infinity;
+      targets.forEach(t => {
+        let fs = 0; u.forEach(m => { fs += fc[t][m.fellowship] || 0; });
+        if (fs < bf || (fs === bf && tot[t] < bt)){ bf = fs; bt = tot[t]; best = [t]; }
+        else if (fs === bf && tot[t] === bt) best.push(t);
+      });
+      const t2 = best[Math.floor(Math.random() * best.length)];
+      u.forEach(m => {
+        batch.update(pref(docId(m.name)), {group:t2});
+        tot[t2]++; fc[t2][m.fellowship] = (fc[t2][m.fellowship] || 0) + 1; moved++;
+      });
+    });
+    await batch.commit();
+    setMsg(msg, label(g) + " removed. " + moved + (moved === 1 ? " person" : " people") + " moved.", true);
+  } catch(e){ setMsg(msg, "Something went wrong. Check the group balance table and try again."); }
+  $("rmYes").disabled = false; $("rmConfirm").hidden = true; $("rmBtn").hidden = false; $("rmg").disabled = false;
+});
+$("rsBtn").addEventListener("click", async () => {
+  const g = parseInt($("rsg").value, 10); if (!db || !g) return;
+  $("rsBtn").disabled = true;
+  try {
+    await saveRemoved(removed.filter(x => x !== g));
+    setMsg($("rmMsg"), label(g) + " restored. It is empty and will fill with new sign-ups.", true);
+  } catch(e){ setMsg($("rmMsg"), "Restore failed. Please try again."); }
+  rsValidate();
+});
+
+/* ---------- organiser: reset ---------- */
+$("resetBtn").addEventListener("click", () => {
+  $("confirmTxt").textContent = "This permanently deletes all " + people.length + " entries. It can't be undone.";
+  $("confirmBox").hidden = false; $("resetBtn").hidden = true; setMsg($("resetMsg"), "");
+});
+$("no").addEventListener("click", () => { $("confirmBox").hidden = true; $("resetBtn").hidden = false; });
+$("yes").addEventListener("click", async () => {
+  $("yes").disabled = true;
+  try {
+    const snap = await getDocs(collection(db, "people"));
+    for (let i = 0; i < snap.docs.length; i += 400){
+      const batch = writeBatch(db);
+      snap.docs.slice(i, i + 400).forEach(d => batch.delete(d.ref));
+      await batch.commit();
+    }
+    await saveRemoved([]);
+    setMsg($("resetMsg"), "All entries deleted.", true);
+  } catch(e){ setMsg($("resetMsg"), "Reset failed. Please try again."); }
+  $("yes").disabled = false; $("confirmBox").hidden = true; $("resetBtn").hidden = false;
+});
+
+/* ---------- organiser login ---------- */
+$("orgLink").addEventListener("click", () => { $("loginBox").hidden = !$("loginBox").hidden; });
+$("loginBtn").addEventListener("click", async () => {
+  if (!auth) return;
+  try {
+    await signInWithEmailAndPassword(auth, $("em").value.trim(), $("pw").value);
+    setMsg($("loginMsg"), ""); $("pw").value = "";
+  } catch(e){ setMsg($("loginMsg"), "Sign-in failed. Check the email and password."); }
+});
+$("signOut").addEventListener("click", () => { if (auth) signOut(auth); });
+
+/* ---------- start ---------- */
+function init(){
+  if (String(firebaseConfig.apiKey).indexOf("PASTE") === 0){
+    $("setupBanner").hidden = false;
+    $("results").textContent = "Unavailable until setup is finished.";
+    return;
+  }
+  const app = initializeApp(firebaseConfig);
+  db = getFirestore(app); auth = getAuth(app);
+  const timer = setTimeout(() => { if (!loaded) $("results").textContent = "Still loading... check your connection."; }, 10000);
+  onSnapshot(collection(db, "people"), snap => {
+    clearTimeout(timer);
+    people = snap.docs.map(d => d.data());
+    loaded = true;
+    renderGroupLists(); renderSearch(); renderMembers(); renderStats(); renderMover();
+  }, () => { clearTimeout(timer); $("results").textContent = "Couldn't load names."; });
+  onSnapshot(doc(db, "settings", "config"), d => {
+    removed = d.exists() ? (d.data().removed || []).map(Number) : [];
+    renderGroupLists(); renderMembers(); renderStats(); renderMover();
+  }, () => {});
+  onAuthStateChanged(auth, u => {
+    $("orgCard").hidden = !u;
+    $("loginArea").hidden = !!u;
+  });
+  validate();
+}
+init();
+</script>
+</body>
+</html>
