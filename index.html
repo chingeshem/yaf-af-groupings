@@ -51,8 +51,26 @@ th:first-child,td:first-child{text-align:left}
 .tabs button[aria-pressed="true"]{border-color:var(--acc);background:var(--acc);color:var(--acc-ink)}
 td.sc small{display:block;color:var(--mute);font-size:.7rem}
 td.tot{font-weight:800;color:var(--acc)}
-.sinp{width:100%;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;margin:0}
-.sgrid{display:grid;grid-template-columns:1.5fr 1fr 1fr .7fr;gap:8px;align-items:center;margin-bottom:8px}
+.sinp{width:100%;padding:9px 2px;text-align:center;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;margin:0;-moz-appearance:textfield}
+.sinp::-webkit-inner-spin-button,.sinp::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.sgrid{display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr .9fr;gap:6px;align-items:center;margin-bottom:8px}
+.sgrid.head span{text-align:center}.sgrid.head span:first-child{text-align:left}
+.sgrid .g{text-align:center}
+.gn{line-height:1.15;font-size:.85rem;font-weight:600}
+.gn small{display:block;color:var(--mute);font-size:.7rem;font-weight:400;overflow-wrap:anywhere}
+.sb{border-top:1px solid var(--line);padding:12px 0}
+.sb:first-child{border-top:0;padding-top:0}
+.sbtop{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+.rk{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:800;border:2px solid var(--line);color:var(--mute)}
+.rk.top{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+.sbname{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.2}
+.sbname small{color:var(--mute)}
+.sbtot{font-size:1.5rem;font-weight:800;color:var(--acc)}
+.rds{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+.rc{text-align:center;background:var(--bg);border-radius:8px;padding:4px 2px;min-width:0}
+.rl{display:block;font-size:.65rem;color:var(--mute)}
+.rv{display:block;font-weight:700;font-size:.9rem;overflow-wrap:anywhere}
+.rb{display:block;font-size:.65rem;color:var(--mute)}
 .sgrid.head{color:var(--mute);font-size:.8rem}
 .banner{background:var(--err);color:var(--acc-ink);padding:12px;border-radius:10px;margin-bottom:16px}
 </style>
@@ -135,17 +153,18 @@ td.tot{font-weight:800;color:var(--acc)}
   <div id="viewS" hidden>
     <section class="card">
       <h2>Scoreboard</h2>
-      <p class="hint" style="margin-bottom:10px">Each round: cards squared, plus any bonus. Highest total wins.</p>
-      <div class="scroll"><table id="board"></table></div>
+      <p class="hint" style="margin-bottom:10px">Each round: each set of cards squared, plus any bonus. Highest total wins. The small figure under a round score is the bonus included in it.</p>
+      <div id="board"></div>
       <div id="boardEmpty" class="muted" style="margin-top:8px"></div>
     </section>
     <section class="card" id="scoreEntry" hidden>
       <h2>Score entry (organiser)</h2>
       <select id="rnd" aria-label="Round"></select>
-      <div class="sgrid head"><span>Group</span><span>Cards</span><span>Bonus</span><span>Score</span></div>
+      <div class="sgrid head"><span>Group</span><span>Set 1</span><span>Set 2</span><span>Bonus</span><span>Score</span></div>
       <div id="sgrid"></div>
       <button class="go" id="saveRound">Save this round</button>
       <button class="go ghost" id="clrBtn" style="margin-top:10px">Clear this round</button>
+      <button class="go danger" id="endBtn" style="margin-top:10px">End game</button>
       <div class="msg" id="scMsg" role="status"></div>
     </section>
   </div>
@@ -175,7 +194,7 @@ const firebaseConfig = {
 /* ================================================================= */
 
 const GROUPS = 10, MAXN = 4;
-const NAMES = ["Dn William","Dn James","Dn Saravanan","Wei Keong","Tiong Hwee","Hon Cheong","Eugene Tan","Ci En","Enoch","Nicholas Lim"];
+const NAMES = ["Dn James","Dn Saravanan","Wei Keong","Tiong Hwee","Hon Cheong","Eugene Tan","Ci En","Enoch","Nicholas Lim",""];
 const $ = id => document.getElementById(id);
 let db = null, auth = null, people = [], removed = [], loaded = false, fellowship = "";
 
@@ -195,7 +214,7 @@ function addNameRow(){
   if (count >= MAXN) return;
   const row = document.createElement("div"); row.className = "famrow";
   const inp = document.createElement("input"); inp.type = "text"; inp.maxLength = 40; inp.autocomplete = "off";
-  inp.placeholder = count === 0 ? "Full name" : "Family member " + (count+1) + " full name";
+  inp.placeholder = count === 0 ? "Name" : "Family member " + (count+1) + " name";
   inp.addEventListener("input", validate);
   row.appendChild(inp);
   if (count > 0){
@@ -236,7 +255,7 @@ $("go").addEventListener("click", async () => {
   if (!db || !fellowship || !names.length) return;
   $("go").disabled = true; setMsg(msg, ""); $("result").hidden = true;
   try {
-    if (names.some(n => n.length < 2)){ setMsg(msg, "Please enter full names."); return; }
+    if (names.some(n => n.length < 2)){ setMsg(msg, "Please enter your name."); return; }
     const ids = names.map(docId);
     if (new Set(ids).size !== ids.length){ setMsg(msg, "The same name is entered twice."); return; }
     const dupes = [];
@@ -452,6 +471,7 @@ $("yes").addEventListener("click", async () => {
       await batch.commit();
     }
     await saveRemoved([]);
+    await writeBatch(db).set(doc(db, "settings", "game"), {ended:false}).commit();
     const ss = await getDocs(collection(db, "scores"));
     if (ss.docs.length){ const sb = writeBatch(db); ss.docs.forEach(d => sb.delete(d.ref)); await sb.commit(); }
     setMsg($("resetMsg"), "All entries deleted.", true);
@@ -480,43 +500,57 @@ $("tabS").addEventListener("click", () => showTab(true));
 
 /* ---------- scoring ---------- */
 const ROUNDS = 6;
-let scores = {}, entryDone = false, armed = false;
-const scoreOf = e => { const c = parseInt(e && e.cards, 10) || 0, b = parseInt(e && e.bonus, 10) || 0; return c * c + b; };
+let scores = {}, entryDone = false, armed = false, armedEnd = false, gameEnded = false;
+const sets = e => {
+  const a = e && e.s1 !== undefined ? e.s1 : (e && e.cards);
+  return [parseInt(a, 10) || 0, parseInt(e && e.s2, 10) || 0];
+};
+const scoreOf = e => { const x = sets(e), b = parseInt(e && e.bonus, 10) || 0; return x[0] * x[0] + x[1] * x[1] + b; };
 
+function updEnd(){ $("endBtn").textContent = gameEnded ? "Reopen game" : "End game"; }
 function renderBoard(){
-  const t = $("board"); t.textContent = "";
+  const box = $("board"); box.textContent = "";
   const scored = Object.keys(scores).length > 0;
+  let rl = [];
+  for (let q = 1; q <= ROUNDS; q++){
+    if (!gameEnded || (scores[q] && Object.keys(scores[q]).length)) rl.push(q);
+  }
+  if (!rl.length) for (let q = 1; q <= ROUNDS; q++) rl.push(q);
   const rows = activeGroups().map(g => {
-    let total = 0; const per = [];
-    for (let r = 1; r <= ROUNDS; r++){
+    let total = 0;
+    for (let r = 1; r <= ROUNDS; r++){ const e = scores[r] && scores[r][String(g)]; if (e) total += scoreOf(e); }
+    const per = rl.map(r => {
       const e = scores[r] && scores[r][String(g)];
-      if (e){ const s = scoreOf(e); per.push({s:s, b:parseInt(e.bonus, 10) || 0}); total += s; } else per.push(null);
-    }
+      return e ? {s:scoreOf(e), b:parseInt(e.bonus, 10) || 0, r:r} : {r:r};
+    });
     return {g:g, per:per, total:total};
   });
   rows.sort((a, b) => b.total - a.total || a.g - b.g);
-  const head = document.createElement("tr"), hs = ["Group"];
-  for (let k = 1; k <= ROUNDS; k++) hs.push("R" + k);
-  hs.push("Total");
-  hs.forEach(h => { const th = document.createElement("th"); th.textContent = h; head.appendChild(th); });
-  t.appendChild(head);
   let rank = 0, prev = null;
   rows.forEach((row, i) => {
     if (row.total !== prev){ rank = i + 1; prev = row.total; }
-    const tr = document.createElement("tr");
-    const n = document.createElement("td"); n.textContent = (scored ? rank + ". " : "") + label(row.g); tr.appendChild(n);
+    const card = document.createElement("div"); card.className = "sb";
+    const top = document.createElement("div"); top.className = "sbtop";
+    const rk = document.createElement("span"); rk.className = "rk" + (scored && rank <= 3 ? " top" : ""); rk.textContent = scored ? rank : "-";
+    const nm = document.createElement("div"); nm.className = "sbname";
+    const gn = document.createElement("strong"); gn.textContent = "Group " + row.g; nm.appendChild(gn);
+    if (NAMES[row.g - 1]){ const ld = document.createElement("small"); ld.textContent = NAMES[row.g - 1]; nm.appendChild(ld); }
+    const tt = document.createElement("div"); tt.className = "sbtot"; tt.textContent = row.total;
+    top.appendChild(rk); top.appendChild(nm); top.appendChild(tt); card.appendChild(top);
+    const rd = document.createElement("div"); rd.className = "rds";
+    rd.style.gridTemplateColumns = "repeat(" + rl.length + ", 1fr)";
     row.per.forEach(p => {
-      const td = document.createElement("td"); td.className = "sc";
-      if (p){
-        td.textContent = p.s;
-        if (p.b){ const sm = document.createElement("small"); sm.textContent = (p.b > 0 ? "+" : "") + p.b + " bonus"; td.appendChild(sm); }
-      } else td.textContent = "-";
-      tr.appendChild(td);
+      const c = document.createElement("div"); c.className = "rc";
+      const l = document.createElement("span"); l.className = "rl"; l.textContent = "R" + p.r;
+      const v = document.createElement("span"); v.className = "rv"; v.textContent = p.s !== undefined ? p.s : "-";
+      c.appendChild(l); c.appendChild(v);
+      if (p.b){ const bb = document.createElement("span"); bb.className = "rb"; bb.textContent = (p.b > 0 ? "+" : "") + p.b; c.appendChild(bb); }
+      rd.appendChild(c);
     });
-    const tt = document.createElement("td"); tt.className = "tot"; tt.textContent = row.total; tr.appendChild(tt);
-    t.appendChild(tr);
+    card.appendChild(rd); box.appendChild(card);
   });
-  $("boardEmpty").textContent = scored ? "" : "No scores yet. Check back once the first round is scored.";
+  $("boardEmpty").textContent = !scored ? "No scores yet. Check back once the first round is scored." : (gameEnded ? "Game over. These are the final results." : "");
+  if (!armedEnd) updEnd();
 }
 
 function renderEntry(){
@@ -527,20 +561,23 @@ function renderEntry(){
   const r = parseInt(sel.value, 10) || 1, cur = scores[r] || {}, grid = $("sgrid");
   grid.textContent = "";
   activeGroups().forEach(g => {
-    const e = cur[String(g)];
+    const e = cur[String(g)], st = e ? sets(e) : null;
     const row = document.createElement("div"); row.className = "sgrid"; row.setAttribute("data-g", String(g));
-    const nm = document.createElement("span"); nm.textContent = label(g); nm.style.fontSize = ".9rem";
-    const ci = document.createElement("input"), bi = document.createElement("input");
-    [ci, bi].forEach(x => { x.type = "number"; x.inputMode = "numeric"; x.step = "1"; x.className = "sinp"; x.placeholder = "0"; });
-    ci.classList.add("ci"); bi.classList.add("bi"); ci.min = "0";
-    if (e){ ci.value = e.cards; bi.value = e.bonus; }
+    const nm = document.createElement("div"); nm.className = "gn"; nm.textContent = "Group " + g;
+    if (NAMES[g - 1]){ const sm = document.createElement("small"); sm.textContent = NAMES[g - 1]; nm.appendChild(sm); }
+    const a = document.createElement("input"), b = document.createElement("input"), c = document.createElement("input");
+    [[a, "s1"], [b, "s2"], [c, "bo"]].forEach(x => {
+      x[0].type = "number"; x[0].inputMode = "numeric"; x[0].step = "1"; x[0].className = "sinp"; x[0].placeholder = "0"; x[0].classList.add(x[1]);
+    });
+    a.min = "0"; b.min = "0";
+    if (e){ a.value = st[0]; b.value = st[1]; c.value = e.bonus; }
     const sp = document.createElement("span"); sp.className = "g";
     const upd = () => {
-      const a = ci.value.trim(), b = bi.value.trim(), n1 = Number(a) || 0, n2 = Number(b) || 0;
-      sp.textContent = (a === "" && b === "") ? "-" : String(n1 * n1 + n2);
+      const va = a.value.trim(), vb = b.value.trim(), vc = c.value.trim(), n1 = Number(va) || 0, n2 = Number(vb) || 0, n3 = Number(vc) || 0;
+      sp.textContent = (va === "" && vb === "" && vc === "") ? "-" : String(n1 * n1 + n2 * n2 + n3);
     };
-    ci.addEventListener("input", upd); bi.addEventListener("input", upd); upd();
-    row.appendChild(nm); row.appendChild(ci); row.appendChild(bi); row.appendChild(sp);
+    [a, b, c].forEach(x => x.addEventListener("input", upd)); upd();
+    row.appendChild(nm); row.appendChild(a); row.appendChild(b); row.appendChild(c); row.appendChild(sp);
     grid.appendChild(row);
   });
 }
@@ -550,11 +587,11 @@ $("saveRound").addEventListener("click", async () => {
   const r = parseInt($("rnd").value, 10) || 1, msg = $("scMsg"), entries = {};
   let any = false, bad = false;
   document.querySelectorAll("#sgrid .sgrid").forEach(row => {
-    const g = row.getAttribute("data-g"), a = row.querySelector(".ci").value.trim(), b = row.querySelector(".bi").value.trim();
-    if (a === "" && b === "") return;
-    const c = a === "" ? 0 : Number(a), bo = b === "" ? 0 : Number(b);
-    if (!isFinite(c) || c < 0 || c % 1 !== 0 || !isFinite(bo) || bo % 1 !== 0){ bad = true; return; }
-    entries[g] = {cards:c, bonus:bo}; any = true;
+    const g = row.getAttribute("data-g"), a = row.querySelector(".s1").value.trim(), b = row.querySelector(".s2").value.trim(), c = row.querySelector(".bo").value.trim();
+    if (a === "" && b === "" && c === "") return;
+    const n1 = a === "" ? 0 : Number(a), n2 = b === "" ? 0 : Number(b), n3 = c === "" ? 0 : Number(c);
+    if (!isFinite(n1) || n1 < 0 || n1 % 1 !== 0 || !isFinite(n2) || n2 < 0 || n2 % 1 !== 0 || !isFinite(n3) || n3 % 1 !== 0){ bad = true; return; }
+    entries[g] = {s1:n1, s2:n2, bonus:n3}; any = true;
   });
   if (bad){ setMsg(msg, "Cards must be whole numbers (0 or more) and bonus a whole number."); return; }
   if (!any){ setMsg(msg, "Enter at least one group's cards first."); return; }
@@ -581,7 +618,23 @@ $("clrBtn").addEventListener("click", async () => {
   } catch(e){ setMsg(msg, "Clear failed. Please try again."); }
 });
 
+$("endBtn").addEventListener("click", async () => {
+  const b = $("endBtn"), msg = $("scMsg"), next = !gameEnded;
+  if (!armedEnd){
+    armedEnd = true; b.textContent = next ? "Tap again to end the game" : "Tap again to reopen the game";
+    setTimeout(() => { armedEnd = false; updEnd(); }, 4000);
+    return;
+  }
+  armedEnd = false;
+  try {
+    await writeBatch(db).set(doc(db, "settings", "game"), {ended:next}).commit();
+    setMsg(msg, next ? "Game ended. Empty rounds are now hidden on the scoreboard." : "Game reopened. All rounds are shown again.", true);
+  } catch(e){ setMsg(msg, "Couldn't update. Please try again."); }
+  updEnd();
+});
+
 function watchScores(){
+  onSnapshot(doc(db, "settings", "game"), d => { gameEnded = d.exists() && !!d.data().ended; renderBoard(); }, () => {});
   onSnapshot(collection(db, "scores"), snap => {
     scores = {};
     snap.docs.forEach(d => { const v = d.data(); if (v && v.round) scores[v.round] = v.entries || {}; });
