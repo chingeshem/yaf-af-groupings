@@ -126,6 +126,13 @@ td.tot{font-weight:800;color:var(--acc)}
     <button class="go" id="mvBtn" disabled>Move to this group</button>
     <div class="msg" id="mvMsg" role="status"></div>
 
+    <h2 class="sp">Remove a member</h2>
+    <input type="text" id="dmq" placeholder="Search a name" autocomplete="off">
+    <select id="dmp" aria-label="Person to remove"></select>
+    <div id="dmFamRow" hidden style="margin:0 0 10px"><label><input type="checkbox" id="dmFam"> <span id="dmFamTxt"></span></label></div>
+    <button class="go danger" id="dmBtn" disabled>Remove member</button>
+    <div class="msg" id="dmMsg" role="status"></div>
+
     <h2 class="sp">Remove a group and split its members</h2>
     <select id="rmg" aria-label="Group to remove"></select>
     <button class="go" id="rmBtn" disabled>Split members evenly into other groups</button>
@@ -373,6 +380,7 @@ function renderMover(){
   });
   sel.value = prev; if (sel.value !== prev) sel.value = "";
   mvValidate();
+  renderDeleter();
 }
 $("mvq").addEventListener("input", renderMover);
 $("mvp").addEventListener("change", mvValidate);
@@ -489,6 +497,51 @@ $("loginBtn").addEventListener("click", async () => {
   } catch(e){ setMsg($("loginMsg"), "Sign-in failed. Check the email and password."); }
 });
 $("signOut").addEventListener("click", () => { if (auth) signOut(auth); });
+
+/* ---------- organiser: remove a member ---------- */
+let armedDel = false;
+const dmFind = () => people.filter(x => docId(x.name) === $("dmp").value)[0];
+const dmFamily = p => p && p.family ? people.filter(x => x.family === p.family) : [];
+function dmValidate(){
+  $("dmBtn").disabled = !$("dmp").value;
+  const fam = dmFamily(dmFind());
+  $("dmFamRow").hidden = fam.length < 2;
+  if (fam.length >= 2) $("dmFamTxt").textContent = "Also remove the rest of the family (" + fam.length + " people in total)";
+  if (!armedDel) $("dmBtn").textContent = "Remove member";
+}
+function renderDeleter(){
+  const q = norm($("dmq").value).toLowerCase(), sel = $("dmp"), prev = sel.value;
+  sel.textContent = "";
+  const o = document.createElement("option"); o.value = ""; o.textContent = "Choose a person"; sel.appendChild(o);
+  people.filter(p => !q || String(p.name).toLowerCase().indexOf(q) !== -1).sort(byName).slice(0, 100).forEach(p => {
+    const op = document.createElement("option"); op.value = docId(p.name);
+    op.textContent = p.name + " (" + p.fellowship + ") - " + label(p.group); sel.appendChild(op);
+  });
+  sel.value = prev; if (sel.value !== prev) sel.value = "";
+  dmValidate();
+}
+$("dmq").addEventListener("input", renderDeleter);
+$("dmp").addEventListener("change", () => { armedDel = false; dmValidate(); });
+$("dmFam").addEventListener("change", () => { armedDel = false; dmValidate(); });
+$("dmBtn").addEventListener("click", async () => {
+  const msg = $("dmMsg"), b = $("dmBtn"), p = dmFind();
+  if (!db || !p){ setMsg(msg, "Choose a person first."); return; }
+  const grp = ($("dmFam").checked && p.family) ? dmFamily(p) : [p];
+  if (!armedDel){
+    armedDel = true; b.textContent = "Tap again to remove " + (grp.length > 1 ? grp.length + " people" : p.name);
+    setTimeout(() => { armedDel = false; dmValidate(); }, 4000);
+    return;
+  }
+  armedDel = false; b.disabled = true;
+  try {
+    const batch = writeBatch(db);
+    grp.forEach(m => batch.delete(pref(docId(m.name))));
+    await batch.commit();
+    setMsg(msg, (grp.length > 1 ? grp.length + " people" : p.name) + " removed.", true);
+    $("dmFam").checked = false;
+  } catch(e){ setMsg(msg, "Remove failed. Please try again."); }
+  dmValidate();
+});
 
 /* ---------- tabs ---------- */
 function showTab(s){
