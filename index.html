@@ -56,6 +56,8 @@ td.tot{font-weight:800;color:var(--acc)}
 .sgrid{display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr .9fr;gap:6px;align-items:center;margin-bottom:8px}
 .sgrid.head span{text-align:center}.sgrid.head span:first-child{text-align:left}
 .sgrid .g{text-align:center}
+.cl{grid-column:1/-1;font-size:.8rem;background:var(--bg);border-radius:8px;padding:5px 8px;color:var(--ink)}
+.cl:empty{display:none}
 .gn{line-height:1.15;font-size:.85rem;font-weight:600}
 .gn small{display:block;color:var(--mute);font-size:.7rem;font-weight:400;overflow-wrap:anywhere}
 .sb{border-top:1px solid var(--line);padding:12px 0}
@@ -606,6 +608,15 @@ function renderBoard(){
   if (!armedEnd) updEnd();
 }
 
+function rewards(n1, n2){
+  let back = 2 * (n1 + n2), extra = 0, swap = 0;
+  [n1, n2].forEach(n => {
+    if (n >= 5) extra += 2;
+    if (n >= 7) swap += 2;
+    if (n >= 10) extra += 3;
+  });
+  return {back:back, extra:extra, swap:swap, total:back + extra};
+}
 function renderEntry(){
   const sel = $("rnd");
   if (!sel.options.length){
@@ -625,12 +636,18 @@ function renderEntry(){
     a.min = "0"; b.min = "0";
     if (e){ a.value = st[0]; b.value = st[1]; c.value = e.bonus; }
     const sp = document.createElement("span"); sp.className = "g";
+    const cl = document.createElement("div"); cl.className = "cl";
     const upd = () => {
       const va = a.value.trim(), vb = b.value.trim(), vc = c.value.trim(), n1 = Number(va) || 0, n2 = Number(vb) || 0, n3 = Number(vc) || 0;
       sp.textContent = (va === "" && vb === "" && vc === "") ? "-" : String(n1 * n1 + n2 * n2 + n3);
+      const m1 = Math.max(0, Math.floor(n1)), m2 = Math.max(0, Math.floor(n2));
+      if (m1 + m2 > 0){
+        const rw = rewards(m1, m2);
+        cl.textContent = "Cards to give: " + rw.total + " (" + rw.back + " back" + (rw.extra ? " + " + rw.extra + " extra" : "") + ")" + (rw.swap ? "  |  Swap " + rw.swap + " cards" : "");
+      } else cl.textContent = "";
     };
     [a, b, c].forEach(x => x.addEventListener("input", upd)); upd();
-    row.appendChild(nm); row.appendChild(a); row.appendChild(b); row.appendChild(c); row.appendChild(sp);
+    row.appendChild(nm); row.appendChild(a); row.appendChild(b); row.appendChild(c); row.appendChild(sp); row.appendChild(cl);
     grid.appendChild(row);
   });
 }
